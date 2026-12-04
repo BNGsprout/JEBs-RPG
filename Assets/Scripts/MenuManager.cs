@@ -8,6 +8,7 @@ public class MenuManager : MonoBehaviour
     [SerializeField] GameObject nameSaveMenu;
     [SerializeField] GameObject playerJoinMenu;
     [SerializeField] GameObject characterSelectMenu;
+    
 
     public void PlayButtonClicked()
     {
