@@ -14,6 +14,8 @@ public class ItemData : ScriptableObject
     public float manaRegen;
     public float healing;
     public float brightness;
+    public int size;
+
     //public GameObject attackPrefab; // Optional: Projectile or VFX
 
 

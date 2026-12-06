@@ -45,14 +45,14 @@ public class Enemy : MonoBehaviour
         float distance = Vector2.Distance(transform.position, player.position);
         
         // Chase Player
-        if (distance <= detectRange && distance > attackRange)
-        {
+        //if (distance <= detectRange && distance > attackRange)
+        //{
         //    Debug.Log("Placeholder");
         //    Vector2 direction = (player.position - transform.position).normalized;
         //    rb.MovePosition(rb.position + direction * moveSpeed * Time.fixedDeltaTime);
-        }
+        //}
         // Attack Player
-        else if (distance <= attackRange)
+        if (distance <= attackRange)
         {
             AttackPlayer();
         }

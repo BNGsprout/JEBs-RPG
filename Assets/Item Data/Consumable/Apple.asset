@@ -18,4 +18,7 @@ MonoBehaviour:
   damage: 0
   attackRange: 0
   nutrition: 3
+  manaRegen: 0
+  healing: 0
   brightness: 0
+  size: 5
