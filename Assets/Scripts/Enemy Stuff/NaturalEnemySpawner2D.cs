@@ -6,18 +6,21 @@ public class NaturalEnemySpawner2D : MonoBehaviour
 {
     [Header("References")]
     public Transform player;
-    public GameObject enemyPrefab;
-    public LayerMask obstacleLayer; // Prevents spawning inside walls or tight props
+    public LayerMask obstacleLayer; // Walls and solid props
+    public LayerMask biomeLayer;    // Dedicated layer for your Biome Zone triggers
+
+    [Header("Fallback Enemies (Outside Any Biome)")]
+    public List<EnemySpawnEntry> defaultEnemies = new List<EnemySpawnEntry>();
 
     [Header("Spawn Ring (Minecraft Style)")]
-    public float minSpawnDistance = 12f; // Just outside camera view
-    public float maxSpawnDistance = 24f; // Outer spawn boundary
-    public float despawnDistance = 32f;  // Despawns enemies that get too far away
+    public float minSpawnDistance = 12f;
+    public float maxSpawnDistance = 24f;
+    public float despawnDistance = 32f;
 
     [Header("Mob Cap & Timing")]
     public int maxActiveEnemies = 10;
     public float spawnInterval = 3f;
-    public float spawnCheckRadius = 0.5f; // Match your enemy's collider radius
+    public float spawnCheckRadius = 0.5f;
 
     private List<GameObject> activeEnemies = new List<GameObject>();
     private float spawnTimer;
@@ -33,7 +36,7 @@ public class NaturalEnemySpawner2D : MonoBehaviour
 
     void Update()
     {
-        if (player == null || enemyPrefab == null) return;
+        if (player == null) return;
 
         CleanupAndDespawn();
 
@@ -47,25 +50,25 @@ public class NaturalEnemySpawner2D : MonoBehaviour
 
     private void TrySpawnEnemy()
     {
-        // Try up to 10 random spots in the ring to find a valid NavMesh position
         for (int i = 0; i < 10; i++)
         {
             Vector2 randomDir = Random.insideUnitCircle.normalized;
             float randomDist = Random.Range(minSpawnDistance, maxSpawnDistance);
             Vector2 candidatePos = (Vector2)player.position + randomDir * randomDist;
 
-            // Project candidate point onto the 2D NavMesh
             if (NavMesh.SamplePosition(candidatePos, out NavMeshHit hit, 2f, NavMesh.AllAreas))
             {
                 Vector2 spawnPos = new Vector2(hit.position.x, hit.position.y);
-
-                // Double-check distance after NavMesh snapping and make sure no walls overlap
                 float finalDist = Vector2.Distance(player.position, spawnPos);
                 bool hitsObstacle = Physics2D.OverlapCircle(spawnPos, spawnCheckRadius, obstacleLayer) != null;
 
                 if (finalDist >= minSpawnDistance && !hitsObstacle)
                 {
-                    GameObject newEnemy = Instantiate(enemyPrefab, spawnPos, Quaternion.identity);
+                    GameObject prefabToSpawn = GetEnemyForPosition(spawnPos);
+                    if (prefabToSpawn == null) continue;
+
+                    Vector3 finalSpawnPos = new Vector3(spawnPos.x, spawnPos.y, player.position.z);
+                    GameObject newEnemy = Instantiate(prefabToSpawn, finalSpawnPos, Quaternion.identity);
                     activeEnemies.Add(newEnemy);
                     return;
                 }
@@ -73,18 +76,60 @@ public class NaturalEnemySpawner2D : MonoBehaviour
         }
     }
 
+    private GameObject GetEnemyForPosition(Vector2 pos)
+    {
+        // Check if the candidate spawn point is inside a BiomeZone2D trigger
+        Collider2D biomeHit = Physics2D.OverlapPoint(pos, biomeLayer);
+        if (biomeHit != null)
+        {
+            BiomeZone2D biome = biomeHit.GetComponent<BiomeZone2D>();
+            if (biome != null)
+            {
+                return biome.GetRandomEnemy();
+            }
+        }
+
+        // Fallback if no biome zone exists at this spot
+        return GetWeightedRandom(defaultEnemies);
+    }
+
+    private GameObject GetWeightedRandom(List<EnemySpawnEntry> entries)
+    {
+        if (entries == null || entries.Count == 0) return null;
+
+        int totalWeight = 0;
+        foreach (var entry in entries)
+        {
+            if (entry.enemyPrefab != null)
+                totalWeight += entry.spawnWeight;
+        }
+
+        if (totalWeight <= 0) return null;
+
+        int roll = Random.Range(0, totalWeight);
+        int current = 0;
+
+        foreach (var entry in entries)
+        {
+            if (entry.enemyPrefab == null) continue;
+            current += entry.spawnWeight;
+            if (roll < current)
+                return entry.enemyPrefab;
+        }
+
+        return null;
+    }
+
     private void CleanupAndDespawn()
     {
         for (int i = activeEnemies.Count - 1; i >= 0; i--)
         {
-            // Remove destroyed enemies from the list
             if (activeEnemies[i] == null)
             {
                 activeEnemies.RemoveAt(i);
                 continue;
             }
 
-            // Despawn enemies that are far away
             float dist = Vector2.Distance(player.position, activeEnemies[i].transform.position);
             if (dist > despawnDistance)
             {
@@ -94,7 +139,6 @@ public class NaturalEnemySpawner2D : MonoBehaviour
         }
     }
 
-    // Visualizes the spawn and despawn rings in the Scene view
     private void OnDrawGizmosSelected()
     {
         if (player == null) return;
