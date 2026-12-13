@@ -12,7 +12,7 @@ public class EnemySpawnEntry
 [RequireComponent(typeof(Collider2D))]
 public class BiomeZone2D : MonoBehaviour
 {
-    public string biomeName = "Forest";
+    public string navMeshAreaName = "Forest";
     public List<EnemySpawnEntry> biomeEnemies = new List<EnemySpawnEntry>();
 
     private void Reset()

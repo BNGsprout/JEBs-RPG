@@ -99,7 +99,7 @@ public class RoamBehaviour : MonoBehaviour
         Vector2 randomDirection = Random.insideUnitCircle * radius;
         Vector3 targetPoint = new Vector3(origin.x + randomDirection.x, origin.y + randomDirection.y, 0f);
 
-        if (NavMesh.SamplePosition(targetPoint, out NavMeshHit hit, radius, NavMesh.AllAreas))
+        if (NavMesh.SamplePosition(targetPoint, out NavMeshHit hit, radius, agent.areaMask))
         {
             return new Vector2(hit.position.x, hit.position.y);
         }

@@ -49,49 +49,86 @@ public class NaturalEnemySpawner2D : MonoBehaviour
     }
 
     private void TrySpawnEnemy()
+{
+    if (player == null)
     {
-        for (int i = 0; i < 10; i++)
+        Debug.LogError("[Spawner] Player reference is NULL! Tag your player 'Player' or drag it into the Inspector.");
+        return;
+    }
+
+    for (int i = 0; i < 10; i++)
+    {
+        Vector2 randomDir = Random.insideUnitCircle.normalized;
+        float randomDist = Random.Range(minSpawnDistance, maxSpawnDistance);
+        Vector2 candidatePos = (Vector2)player.position + randomDir * randomDist;
+
+        if (!NavMesh.SamplePosition(candidatePos, out NavMeshHit hit, 2f, NavMesh.AllAreas))
         {
-            Vector2 randomDir = Random.insideUnitCircle.normalized;
-            float randomDist = Random.Range(minSpawnDistance, maxSpawnDistance);
-            Vector2 candidatePos = (Vector2)player.position + randomDir * randomDist;
+            Debug.Log($"[Spawner] Attempt {i}: No baked NavMesh within 2 units of {candidatePos}. Check NavMesh Z=0 and bake.");
+            continue;
+        }
 
-            if (NavMesh.SamplePosition(candidatePos, out NavMeshHit hit, 2f, NavMesh.AllAreas))
+        Vector2 spawnPos = new Vector2(hit.position.x, hit.position.y);
+        float finalDist = Vector2.Distance(player.position, spawnPos);
+        Collider2D obstacleHit = Physics2D.OverlapCircle(spawnPos, spawnCheckRadius, obstacleLayer);
+
+        if (finalDist < minSpawnDistance)
+        {
+            Debug.Log($"[Spawner] Attempt {i}: Snapped point {spawnPos} is too close to player ({finalDist:F1} < {minSpawnDistance}).");
+            continue;
+        }
+
+        if (obstacleHit != null)
+        {
+            Debug.Log($"[Spawner] Attempt {i}: Blocked by collider '{obstacleHit.name}' on layer '{LayerMask.LayerToName(obstacleHit.gameObject.layer)}'.");
+            continue;
+        }
+
+        GameObject prefabToSpawn = GetEnemyForPosition(spawnPos);
+        if (prefabToSpawn == null)
+        {
+            Collider2D biomeHit = Physics2D.OverlapPoint(spawnPos, biomeLayer);
+            string biomeInfo = biomeHit != null ? $"Biome '{biomeHit.name}'" : "No BiomeZone2D hit";
+            Debug.Log($"[Spawner] Attempt {i}: No enemy prefab returned at {spawnPos} ({biomeInfo}). Check biomeEnemies & defaultEnemies.");
+            continue;
+        }
+
+        Vector3 finalSpawnPos = new Vector3(spawnPos.x, spawnPos.y, player.position.z);
+        GameObject newEnemy = Instantiate(prefabToSpawn, finalSpawnPos, Quaternion.identity);
+
+        if (newEnemy.TryGetComponent(out RoamBehaviour roam))
+        {
+            roam.player = player;
+            roam.obstacleLayer = obstacleLayer;
+        }
+
+        Collider2D zoneHit = Physics2D.OverlapPoint(spawnPos, biomeLayer);
+        if (zoneHit != null && zoneHit.TryGetComponent(out BiomeZone2D biome))
+        {
+            int areaIndex = NavMesh.GetAreaFromName(biome.navMeshAreaName);
+            if (areaIndex != -1 && newEnemy.TryGetComponent(out NavMeshAgent agent))
             {
-                Vector2 spawnPos = new Vector2(hit.position.x, hit.position.y);
-                float finalDist = Vector2.Distance(player.position, spawnPos);
-                bool hitsObstacle = Physics2D.OverlapCircle(spawnPos, spawnCheckRadius, obstacleLayer) != null;
-
-                if (finalDist >= minSpawnDistance && !hitsObstacle)
-                {
-                    GameObject prefabToSpawn = GetEnemyForPosition(spawnPos);
-                    if (prefabToSpawn == null) continue;
-
-                    Vector3 finalSpawnPos = new Vector3(spawnPos.x, spawnPos.y, player.position.z);
-                    GameObject newEnemy = Instantiate(prefabToSpawn, finalSpawnPos, Quaternion.identity);
-                    activeEnemies.Add(newEnemy);
-                    return;
-                }
+                agent.areaMask = 1 << areaIndex;
             }
         }
+
+        Debug.Log($"[Spawner] SUCCESS: Spawned '{newEnemy.name}' at {finalSpawnPos}");
+        activeEnemies.Add(newEnemy);
+        return;
     }
+}
 
     private GameObject GetEnemyForPosition(Vector2 pos)
+{
+    Collider2D biomeHit = Physics2D.OverlapPoint(pos, biomeLayer);
+    if (biomeHit != null && biomeHit.TryGetComponent(out BiomeZone2D biome))
     {
-        // Check if the candidate spawn point is inside a BiomeZone2D trigger
-        Collider2D biomeHit = Physics2D.OverlapPoint(pos, biomeLayer);
-        if (biomeHit != null)
-        {
-            BiomeZone2D biome = biomeHit.GetComponent<BiomeZone2D>();
-            if (biome != null)
-            {
-                return biome.GetRandomEnemy();
-            }
-        }
-
-        // Fallback if no biome zone exists at this spot
-        return GetWeightedRandom(defaultEnemies);
+        GameObject biomeEnemy = biome.GetRandomEnemy();
+        if (biomeEnemy != null) return biomeEnemy;
     }
+
+    return GetWeightedRandom(defaultEnemies);
+}
 
     private GameObject GetWeightedRandom(List<EnemySpawnEntry> entries)
     {
