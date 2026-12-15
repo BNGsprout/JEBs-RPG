@@ -12368,6 +12368,7 @@ MonoBehaviour:
   biomeEnemies:
   - enemyPrefab: {fileID: 8251274258471393443, guid: a657acd1b2485998d85516d282ac23a0, type: 3}
     spawnWeight: 40
+  biomeMusic: []
 --- !u!66 &584965669
 CompositeCollider2D:
   m_ObjectHideFlags: 0
@@ -830915,6 +830916,7 @@ MonoBehaviour:
     spawnWeight: 50
   - enemyPrefab: {fileID: 8251274258471393443, guid: 1e62576bfab5a49b48aa0000fbf88a31, type: 3}
     spawnWeight: 60
+  biomeMusic: []
 --- !u!1 &1505591949
 GameObject:
   m_ObjectHideFlags: 0
@@ -831732,7 +831734,7 @@ AudioSource:
   m_PlayOnAwake: 1
   m_Volume: 1
   m_Pitch: 1
-  Loop: 1
+  Loop: 0
   Mute: 0
   Spatialize: 0
   SpatializePostEffects: 0
