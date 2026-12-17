@@ -1,227 +1,145 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
-using UnityEngine.InputSystem;
-using System.Linq; // Required for OrderBy and Take
 
 public class InventoryManager : MonoBehaviour
 {
-    [Header("Singleton")]
-    public static InventoryManager Instance;
+    public static InventoryManager Instance { get; private set; }
 
-    [Header("Settings")]
-    public int hotbarSize = 4;
-    public float interactRange = 1.5f;
-    public float moveSpeed = 5f;
-    public int maxTargets = 2;
-    //[SerializeField] StatBarUI ;
+    [Header("Capacity Settings")]
+    [SerializeField] private int maxCapacity = 100;
 
-    [Header("State")]
-    public System.Collections.Generic.List<ItemData> inventory = new System.Collections.Generic.List<ItemData>();
-    public ItemData[] hotbar;
-    public int currentSlot = 0;
-    
-    public ItemData CurrentItem => (hotbar != null && currentSlot < hotbarSize) ? hotbar[currentSlot] : null;
+    [Header("Backpack (Unequipped Storage)")]
+    [SerializeField] private List<ItemData> backpackItems = new List<ItemData>();
 
-    private Rigidbody2D rb;
-    private Vector2 movementInput;
-    private InputSystem_Actions inputActions;
-    private ItemPickup nearbyItem;
+    [Header("Equipped Loadout Slots")]
+    [SerializeField] private ItemData[] equippedAmmo = new ItemData[3];
+    [SerializeField] private ItemData[] equippedArtifacts = new ItemData[2];
+    [SerializeField] private ItemData[] equippedWeapons = new ItemData[4];
+    [SerializeField] private ItemData[] equippedHotbarItems = new ItemData[4];
 
-    void Awake()
+    public event Action OnInventoryChanged;
+
+    public IReadOnlyList<ItemData> BackpackItems => backpackItems;
+    public ItemData[] EquippedAmmo => equippedAmmo;
+    public ItemData[] EquippedArtifacts => equippedArtifacts;
+    public ItemData[] EquippedWeapons => equippedWeapons;
+    public ItemData[] EquippedHotbarItems => equippedHotbarItems;
+
+    public int CurrentUsedSize
     {
-        // Singleton Setup
-        if (Instance == null)
+        get
         {
-            Instance = this;
+            int total = 0;
+            foreach (var item in backpackItems)
+            {
+                if (item != null) total += item.size;
+            }
+            return total;
         }
-        else
+    }
+
+    public int RemainingCapacity => maxCapacity - CurrentUsedSize;
+
+    private void Awake()
+    {
+        if (Instance != null && Instance != this)
         {
             Destroy(gameObject);
             return;
         }
-
-        rb = GetComponent<Rigidbody2D>();
-        hotbar = new ItemData[hotbarSize];
-        inputActions = new InputSystem_Actions();
+        Instance = this;
     }
 
-    void OnEnable()
+    /// <summary>
+    /// Attempts to add a picked-up item to the backpack if total size <= 100.
+    /// </summary>
+    public bool TryAddItemToBackpack(ItemData item)
     {
-        inputActions.Enable();
-    }
+        if (item == null) return false;
 
-    void OnDisable()
-    {
-        inputActions.Disable();
-    }
-
-    void Update()
-    {
-        HandleInput();
-        CheckNearbyItems();
-    }
-
-    void FixedUpdate()
-    {
-        HandleMovement();
-    }
-
-    void HandleInput()
-    {
-        // 1. Movement
-        movementInput = inputActions.Player.Move.ReadValue<Vector2>();
-
-        // 2. Hotbar Switching (Scroll Wheel / Bumpers)
-        // We use .triggered for reliable single-fire detection
-        if (inputActions.Player.NextSlot.WasPressedThisFrame() || inputActions.Player.NextSlot.triggered)
+        if (CurrentUsedSize + item.size > maxCapacity)
         {
-            ChangeSlot(1);
-        }
-        else if (inputActions.Player.PrevSlot.WasPressedThisFrame() || inputActions.Player.PrevSlot.triggered)
-        {
-            ChangeSlot(-1);
+            Debug.Log($"Cannot pick up {item.itemName}: exceeds capacity ({CurrentUsedSize + item.size}/{maxCapacity}).");
+            return false;
         }
 
-        // 3. Pickup (E / A-Cross)
-        if (inputActions.Player.Pickup.WasPressedThisFrame() || inputActions.Player.Pickup.triggered)
-        {
-            if (nearbyItem != null)
-            {
-                nearbyItem.TryPickup();
-            }
-        }
+        backpackItems.Add(item);
+        OnInventoryChanged?.Invoke();
+        return true;
+    }
 
-        // 4. Attack/Use (Left Click / X-Square)
-        if (inputActions.Player.Attack.WasPressedThisFrame() || inputActions.Player.Attack.triggered)
+    public void RemoveItemFromBackpack(ItemData item)
+    {
+        if (backpackItems.Remove(item))
         {
-            UseItem();
+            OnInventoryChanged?.Invoke();
         }
     }
 
-    void ChangeSlot(int direction)
+    /// <summary>
+    /// Moves an item from the backpack into a specific loadout slot, swapping if occupied.
+    /// </summary>
+    public bool EquipFromBackpack(ItemData item, int targetSlotIndex)
     {
-        currentSlot += direction;
-        
-        // Loop around the hotbar
-        if (currentSlot < 0) currentSlot = hotbarSize - 1;
-        if (currentSlot >= hotbarSize) currentSlot = 0;
+        if (item == null || !backpackItems.Contains(item)) return false;
 
-        EquipItem();
+        ItemData[] targetArray = GetSlotArrayForType(item.itemType);
+        if (targetArray == null || targetSlotIndex < 0 || targetSlotIndex >= targetArray.Length)
+            return false;
+
+        ItemData previouslyEquipped = targetArray[targetSlotIndex];
+
+        // Swap: remove new item from backpack, return old equipped item to backpack
+        backpackItems.Remove(item);
+        if (previouslyEquipped != null)
+        {
+            backpackItems.Add(previouslyEquipped);
+        }
+
+        targetArray[targetSlotIndex] = item;
+        OnInventoryChanged?.Invoke();
+        return true;
     }
 
-    void CheckNearbyItems()
+    /// <summary>
+    /// Unequips an item back into the backpack if capacity allows.
+    /// </summary>
+    public bool UnequipToBackpack(ItemData.ItemType category, int slotIndex)
     {
-        Collider2D[] colliders = Physics2D.OverlapCircleAll(transform.position, interactRange);
-        nearbyItem = null;
+        ItemData[] targetArray = GetSlotArrayForType(category);
+        if (targetArray == null || slotIndex < 0 || slotIndex >= targetArray.Length)
+            return false;
 
-        foreach (var col in colliders)
+        ItemData itemToUnequip = targetArray[slotIndex];
+        if (itemToUnequip == null) return false;
+
+        if (CurrentUsedSize + itemToUnequip.size > maxCapacity)
         {
-            ItemPickup item = col.GetComponent<ItemPickup>();
-            if (item != null)
-            {
-                nearbyItem = item;
-                break;
-            }
+            Debug.Log("Not enough backpack space to unequip this item!");
+            return false;
         }
+
+        targetArray[slotIndex] = null;
+        backpackItems.Add(itemToUnequip);
+        OnInventoryChanged?.Invoke();
+        return true;
     }
 
-    void HandleMovement()
+    private ItemData[] GetSlotArrayForType(ItemData.ItemType type)
     {
-        if (rb != null)
+        switch (type)
         {
-            rb.MovePosition(rb.position + movementInput * moveSpeed * Time.fixedDeltaTime);
+            case ItemData.ItemType.Ammo: return equippedAmmo;
+            case ItemData.ItemType.Artifact: return equippedArtifacts;
+            case ItemData.ItemType.Weapon: return equippedWeapons;
+            case ItemData.ItemType.Consumable:
+            case ItemData.ItemType.Item:
+            case ItemData.ItemType.Other:
+                return equippedHotbarItems;
+            default:
+                return null;
         }
-    }
-
-    // --- Inventory Functions ---
-
-        public void AddItem(ItemData item)
-    {
-        if (item == null) return;
-
-        // 1. Try to add to Hotbar
-        bool addedToHotbar = false;
-        for (int i = 0; i < hotbarSize; i++)
-        {
-            if (hotbar[i] == null)
-            {
-                hotbar[i] = item;
-                currentSlot = i;
-                addedToHotbar = true;
-                Debug.Log("Equipped: " + item.itemName);
-                break;
-            }
-        }
-
-        // 2. If Hotbar full, add to Backpack (Inventory List)
-        if (!addedToHotbar)
-        {
-            inventory.Add(item);
-            Debug.Log("Hotbar full! Stored " + item.itemName + " in backpack.");
-        }
-        
-        // Notify UI to refresh if open
-        FindAnyObjectByType<InventoryUI>().RefreshUI();
-    }   
-
-    void EquipItem()
-    {
-        if (CurrentItem != null)
-            Debug.Log("Equipped: " + CurrentItem.itemName + " (Slot " + (currentSlot + 1) + ")");
-        else
-            Debug.Log("Slot " + (currentSlot + 1) + " is empty");
-            
-        // TODO: Update Player Sprite/Animation here
-    }
-
-    void UseItem()
-    {
-        if (CurrentItem == null)
-        {
-            // Optional: Play "empty swing" animation
-            return;
-        }
-
-        if (CurrentItem.itemType == ItemData.ItemType.Weapon)
-        {
-            PerformAttack(CurrentItem);
-        }
-        else if (CurrentItem.itemType == ItemData.ItemType.Consumable)
-        {
-            //StatBarUI
-            //Change hunger bar when item eaten
-            Debug.Log("Used: " + CurrentItem.itemName);
-            hotbar[currentSlot] = null; 
-            EquipItem();
-        }
-    }
-    
-    void PerformAttack(ItemData weapon)
-    {
-        Debug.Log("Attacking with " + weapon.itemName + "!");
-
-        Collider2D[] hits = Physics2D.OverlapCircleAll(transform.position, weapon.attackRange);
-        // --- REPLACE YOUR FOREACH LOOP WITH THIS ---
-
-// 1. Sort all hits by distance and take only the closest 2
-var closestHits = hits
-    .Where(hit => hit.CompareTag("Enemy")) // Keep only enemies
-    .OrderBy(hit => Vector2.Distance(transform.position, hit.transform.position)) // Sort by distance
-    .Take(maxTargets); // Limit to 2 targets
-
-// 2. Loop only through those 2 enemies
-foreach (var hit in closestHits)
-{
-    Debug.Log("Hit Enemy: " + hit.name);
-    
-    // Apply damage directly to 'hit', do NOT search for the enemy again
-    Enemy enemyInstance = hit.GetComponent<Enemy>();
-    
-    if (enemyInstance != null)
-    {
-        enemyInstance.TakeDamage(weapon.damage);
-    }
-}
-
-// --- END REPLACEMENT ---   
     }
 }

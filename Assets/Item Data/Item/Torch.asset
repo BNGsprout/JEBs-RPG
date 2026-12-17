@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Torch
   m_EditorClassIdentifier: Assembly-CSharp::ItemData
   itemName: Torch
-  icon: {fileID: 6916555535991354733, guid: 3a6b3f80150e51433b81087c3dc76978, type: 3}
+  icon: {fileID: 408503823, guid: a988aaa857fd0e154b4dcfd04e774c7f, type: 3}
   itemType: 2
   damage: 0
   attackRange: 0

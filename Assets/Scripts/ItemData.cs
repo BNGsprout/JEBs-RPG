@@ -19,5 +19,15 @@ public class ItemData : ScriptableObject
     //public GameObject attackPrefab; // Optional: Projectile or VFX
 
 
-    public enum ItemType { Weapon, Consumable, Item, Other }
+
+    public enum ItemType 
+{ 
+    Weapon, 
+    Ammo, 
+    Artifact, 
+    Consumable, 
+    Item, 
+    Other 
+}
+
 }   
