@@ -861,10 +861,11 @@ GameObject:
   - component: {fileID: 335960901}
   - component: {fileID: 335960903}
   - component: {fileID: 335960904}
-  - component: {fileID: 335960905}
   - component: {fileID: 335960906}
   - component: {fileID: 335960907}
   - component: {fileID: 335960908}
+  - component: {fileID: 335960909}
+  - component: {fileID: 335960910}
   m_Layer: 6
   m_Name: Player1
   m_TagString: Player
@@ -975,25 +976,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PlayerMovement
   moveSpeed: 5
---- !u!114 &335960905
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 335960900}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 512f597af9ca0ce0891cd08eaa7940c5, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::InventoryManager
-  hotbarSize: 4
-  interactRange: 3
-  moveSpeed: 5
-  maxTargets: 2
-  inventory: []
-  hotbar: []
-  currentSlot: 0
 --- !u!114 &335960906
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1076,6 +1058,62 @@ MonoBehaviour:
   enableFlicker: 1
   flickerAmount: 0.08
   flickerSpeed: 6
+--- !u!114 &335960909
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 335960900}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 512f597af9ca0ce0891cd08eaa7940c5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::InventoryManager
+  maxCapacity: 100
+  backpackItems: []
+  equippedAmmo:
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  equippedArtifacts:
+  - {fileID: 0}
+  - {fileID: 0}
+  equippedWeapons:
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  equippedHotbarItems:
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+--- !u!114 &335960910
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 335960900}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 43f7733469cb0f06a83b3405f21d75b8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::InventoryUI
+  inventoryPanel: {fileID: 0}
+  toggleKey: 105
+  capacityText: {fileID: 0}
+  backpackGridContainer: {fileID: 0}
+  backpackSlotPrefab: {fileID: 0}
+  ammoSlotButtons: []
+  ammoSlotIcons: []
+  artifactSlotButtons: []
+  artifactSlotIcons: []
+  weaponSlotButtons: []
+  weaponSlotIcons: []
+  hotbarSlotButtons: []
+  hotbarSlotIcons: []
+  emptySlotSprite: {fileID: 0}
 --- !u!1 &457368394
 GameObject:
   m_ObjectHideFlags: 0
@@ -93175,7 +93213,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 59f24488c021aa71fa3f3f9d705f7d0d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::UIHotbar
-  inventoryManager: {fileID: 335960905}
+  inventoryManager: {fileID: 0}
   slotImages:
   - {fileID: 0}
   - {fileID: 0}
@@ -93198,12 +93236,20 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3db600d38f9338b81a454293f001431c, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::InventoryUI
-  inventoryManager: {fileID: 335960905}
-  inventoryPanel: {fileID: 1811866945}
-  slotsContainer: {fileID: 777282544}
-  slotPrefab: {fileID: 8454497814404815086, guid: e40dbfcc1d882dabfb09603a7f3f31b9, type: 3}
-  backpackRows: 15
-  backpackCols: 10
+  inventoryPanel: {fileID: 0}
+  toggleKey: 105
+  capacityText: {fileID: 0}
+  backpackGridContainer: {fileID: 0}
+  backpackSlotPrefab: {fileID: 0}
+  ammoSlotButtons: []
+  ammoSlotIcons: []
+  artifactSlotButtons: []
+  artifactSlotIcons: []
+  weaponSlotButtons: []
+  weaponSlotIcons: []
+  hotbarSlotButtons: []
+  hotbarSlotIcons: []
+  emptySlotSprite: {fileID: 0}
 --- !u!1 &1024013436
 GameObject:
   m_ObjectHideFlags: 0

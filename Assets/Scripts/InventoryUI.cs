@@ -1,120 +1,236 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.InputSystem;
-//using UnityEngine.UIElements; // Only needed if mixing UI Toolkit, otherwise remove
+using UnityEngine.EventSystems;
+using TMPro;
 
 public class InventoryUI : MonoBehaviour
 {
-    [Header("References")]
-    public InventoryManager inventoryManager;
-    public GameObject inventoryPanel;
-    
-    // CRITICAL: Drag the "Content" object (inside Viewport) here, NOT the Scroll View
-    public Transform slotsContainer; 
-    public Image slotPrefab; 
+    [Header("Panel & Input")]
+    [SerializeField] private GameObject inventoryPanel;
+    [SerializeField] private InputActionReference inventoryToggleAction;
 
-    [Header("Settings")]
-    public int backpackRows = 4;
-    public int backpackCols = 6;
+    [Header("Capacity Display")]
+    [SerializeField] private TextMeshProUGUI capacityText;
 
-    private bool isOpen = false;
-    private InputSystem_Actions inputActions;
+    [Header("Backpack Grid (Right Side)")]
+    [SerializeField] private Transform backpackGridContainer;
+    [SerializeField] private GameObject backpackSlotPrefab;
 
-    void Awake()
+    [Header("Equipped Loadout Buttons (Left Side)")]
+    [SerializeField] private Button[] ammoSlotButtons;      // Assign 3 buttons
+    [SerializeField] private Image[] ammoSlotIcons;         // Assign 3 icon Images
+    [SerializeField] private Button[] artifactSlotButtons;  // Assign 2 buttons
+    [SerializeField] private Image[] artifactSlotIcons;     // Assign 2 icon Images
+    [SerializeField] private Button[] weaponSlotButtons;    // Assign 4 buttons
+    [SerializeField] private Image[] weaponSlotIcons;       // Assign 4 icon Images
+    [SerializeField] private Button[] hotbarSlotButtons;    // Assign 4 buttons
+    [SerializeField] private Image[] hotbarSlotIcons;       // Assign 4 icon Images
+
+    [SerializeField] private Sprite emptySlotSprite;
+
+    private readonly List<GameObject> spawnedBackpackSlots = new List<GameObject>();
+
+    private void OnEnable()
     {
-        inputActions = new InputSystem_Actions();
-        inventoryPanel.SetActive(false);
-    }
-
-    void OnEnable() => inputActions.Enable();
-    void OnDisable() => inputActions.Disable();
-
-    void Update()
-    {
-        if (inputActions.Player.ToggleInventory.WasPressedThisFrame() || inputActions.Player.ToggleInventory.triggered)
+        if (inventoryToggleAction != null && inventoryToggleAction.action != null)
         {
-            ToggleInventory();
+            inventoryToggleAction.action.Enable();
+            inventoryToggleAction.action.performed += OnToggleInventory;
         }
     }
 
-    void ToggleInventory()
+    private void OnDisable()
     {
-        isOpen = !isOpen;
-        inventoryPanel.SetActive(isOpen);
+        if (inventoryToggleAction != null && inventoryToggleAction.action != null)
+        {
+            inventoryToggleAction.action.performed -= OnToggleInventory;
+        }
+    }
 
-        // Optional: Pause Game
-        // Time.timeScale = isOpen ? 0 : 1; 
+    private void Start()
+    {
+        SetupLoadoutButtonListeners();
 
-        if (isOpen)
+        if (InventoryManager.Instance != null)
+        {
+            InventoryManager.Instance.OnInventoryChanged += RefreshUI;
+        }
+
+        RefreshUI();
+        inventoryPanel.SetActive(false);
+    }
+
+    private void OnDestroy()
+    {
+        if (InventoryManager.Instance != null)
+        {
+            InventoryManager.Instance.OnInventoryChanged -= RefreshUI;
+        }
+    }
+
+    private void OnToggleInventory(InputAction.CallbackContext context)
+    {
+        bool newState = !inventoryPanel.activeSelf;
+        inventoryPanel.SetActive(newState);
+
+        if (newState)
         {
             RefreshUI();
+            SelectFirstAvailableButton();
+        }
+        else if (EventSystem.current != null)
+        {
+            EventSystem.current.SetSelectedGameObject(null);
+        }
+    }
+
+    private void SelectFirstAvailableButton()
+    {
+        if (EventSystem.current == null) return;
+
+        // Focus the first backpack item if any exist; otherwise focus the first loadout slot
+        if (spawnedBackpackSlots.Count > 0)
+        {
+            EventSystem.current.SetSelectedGameObject(spawnedBackpackSlots[0]);
+        }
+        else if (ammoSlotButtons != null && ammoSlotButtons.Length > 0 && ammoSlotButtons[0] != null)
+        {
+            EventSystem.current.SetSelectedGameObject(ammoSlotButtons[0].gameObject);
+        }
+    }
+
+    private void SetupLoadoutButtonListeners()
+    {
+        for (int i = 0; i < ammoSlotButtons.Length; i++)
+        {
+            int index = i;
+            ammoSlotButtons[i].onClick.AddListener(() =>
+                InventoryManager.Instance.UnequipToBackpack(ItemData.ItemType.Ammo, index));
+        }
+
+        for (int i = 0; i < artifactSlotButtons.Length; i++)
+        {
+            int index = i;
+            artifactSlotButtons[i].onClick.AddListener(() =>
+                InventoryManager.Instance.UnequipToBackpack(ItemData.ItemType.Artifact, index));
+        }
+
+        for (int i = 0; i < weaponSlotButtons.Length; i++)
+        {
+            int index = i;
+            weaponSlotButtons[i].onClick.AddListener(() =>
+                InventoryManager.Instance.UnequipToBackpack(ItemData.ItemType.Weapon, index));
+        }
+
+        for (int i = 0; i < hotbarSlotButtons.Length; i++)
+        {
+            int index = i;
+            hotbarSlotButtons[i].onClick.AddListener(() =>
+                InventoryManager.Instance.UnequipToBackpack(ItemData.ItemType.Item, index));
         }
     }
 
     public void RefreshUI()
     {
-        // 1. Clear existing slots
-        foreach (Transform child in slotsContainer)
+        if (InventoryManager.Instance == null) return;
+
+        // 1. Update Capacity Meter
+        if (capacityText != null)
         {
-            Destroy(child.gameObject);
+            capacityText.text = $"Capacity: {InventoryManager.Instance.CurrentUsedSize} / 100";
         }
 
-        // 2. Calculate Total Slots Needed
-        // We generate enough slots for Hotbar + Full Backpack Grid
-        int totalSlots = inventoryManager.hotbarSize + (backpackRows * backpackCols);
-        
-        // 3. Generate Slots
-        for (int i = 0; i < totalSlots; i++)
+        // 2. Refresh Left-Side Loadout Icons
+        UpdateSlotIcons(InventoryManager.Instance.EquippedAmmo, ammoSlotIcons);
+        UpdateSlotIcons(InventoryManager.Instance.EquippedArtifacts, artifactSlotIcons);
+        UpdateSlotIcons(InventoryManager.Instance.EquippedWeapons, weaponSlotIcons);
+        UpdateSlotIcons(InventoryManager.Instance.EquippedHotbarItems, hotbarSlotIcons);
+
+        // 3. Rebuild Right-Side Backpack Grid
+        GameObject previouslySelected = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
+        bool wasSelectingBackpack = previouslySelected != null && spawnedBackpackSlots.Contains(previouslySelected);
+
+        foreach (GameObject slot in spawnedBackpackSlots)
         {
-            Image newSlot = Instantiate(slotPrefab, slotsContainer);
-            newSlot.name = "Slot_" + i;
+            Destroy(slot);
+        }
+        spawnedBackpackSlots.Clear();
 
-            ItemData item = null;
+        foreach (ItemData item in InventoryManager.Instance.BackpackItems)
+        {
+            if (item == null) continue;
 
-            // Logic: Fill Hotbar first, then Backpack
-            if (i < inventoryManager.hotbarSize)
-            {
-                // Hotbar Slot
-                if (i < inventoryManager.hotbar.Length)
-                    item = inventoryManager.hotbar[i];
-            }
-            else
-            {
-                // Backpack Slot
-                // Calculate index in the main inventory list
-                // Note: This assumes inventory list contains ONLY backpack items if hotbar is full,
-                // OR you need to skip hotbar items in the list. 
-                // Simplest approach for now: Map list index directly if you stored overflow there.
-                
-                int backpackIndex = i - inventoryManager.hotbarSize;
-                
-                // Safety check: Ensure we don't crash if inventory is smaller than grid
-                if (backpackIndex < inventoryManager.inventory.Count)
-                {
-                    // If your InventoryManager stores ALL items in 'inventory' list, 
-                    // you need logic to skip the ones already in hotbar.
-                    // For this example, assuming 'inventory' holds the overflow items only:
-                    item = inventoryManager.inventory[backpackIndex];
-                }
-            }
+            GameObject slotObj = Instantiate(backpackSlotPrefab, backpackGridContainer);
+            spawnedBackpackSlots.Add(slotObj);
 
-            // 4. Update Visuals
-            if (item != null && item.icon != null)
+            // Set Icon & Size Label on the Prefab
+            Image iconImage = slotObj.transform.Find("Icon")?.GetComponent<Image>();
+            if (iconImage != null) iconImage.sprite = item.icon;
+
+            TextMeshProUGUI sizeLabel = slotObj.transform.Find("SizeText")?.GetComponent<TextMeshProUGUI>();
+            if (sizeLabel != null) sizeLabel.text = item.size.ToString();
+
+            // Equip into first open slot (or slot 0) when clicked/submitted
+            Button btn = slotObj.GetComponent<Button>();
+            if (btn != null)
             {
-                newSlot.sprite = item.icon;
-                newSlot.color = Color.white;
-                newSlot.enabled = true;
-            }
-            else
-            {
-                newSlot.sprite = null;
-                newSlot.color = new Color(0.2f, 0.2f, 0.2f, 1f); // Dark empty slot
-                // Optional: newSlot.enabled = false;
+                ItemData capturedItem = item;
+                btn.onClick.AddListener(() => EquipItemToFirstAvailableSlot(capturedItem));
             }
         }
 
-        // 5. CRITICAL: Force Layout Rebuild
-        // This tells the Scroll View to recalculate its content height immediately
-        LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)slotsContainer);
+        // Keep gamepad selection alive if the previously highlighted backpack button was destroyed on refresh
+        if (wasSelectingBackpack && inventoryPanel.activeSelf)
+        {
+            SelectFirstAvailableButton();
+        }
     }
-}   
+
+    private void UpdateSlotIcons(ItemData[] items, Image[] icons)
+    {
+        for (int i = 0; i < icons.Length; i++)
+        {
+            if (i < items.Length && items[i] != null)
+            {
+                icons[i].sprite = items[i].icon;
+                icons[i].color = Color.white;
+            }
+            else
+            {
+                icons[i].sprite = emptySlotSprite;
+                icons[i].color = emptySlotSprite != null ? Color.white : new Color(1, 1, 1, 0.2f);
+            }
+        }
+    }
+
+    private void EquipItemToFirstAvailableSlot(ItemData item)
+    {
+        ItemData[] targetArray = GetTargetArray(item.itemType);
+        if (targetArray == null) return;
+
+        int targetIndex = 0;
+        for (int i = 0; i < targetArray.Length; i++)
+        {
+            if (targetArray[i] == null)
+            {
+                targetIndex = i;
+                break;
+            }
+        }
+
+        InventoryManager.Instance.EquipFromBackpack(item, targetIndex);
+    }
+
+    private ItemData[] GetTargetArray(ItemData.ItemType type)
+    {
+        switch (type)
+        {
+            case ItemData.ItemType.Ammo: return InventoryManager.Instance.EquippedAmmo;
+            case ItemData.ItemType.Artifact: return InventoryManager.Instance.EquippedArtifacts;
+            case ItemData.ItemType.Weapon: return InventoryManager.Instance.EquippedWeapons;
+            default: return InventoryManager.Instance.EquippedHotbarItems;
+        }
+    }
+}
