@@ -1101,7 +1101,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::InventoryUI
   inventoryPanel: {fileID: 0}
-  toggleKey: 105
+  inventoryToggleAction: {fileID: 1381484039860740597, guid: 2bcd2660ca9b64942af0de543d8d7100, type: 3}
   capacityText: {fileID: 0}
   backpackGridContainer: {fileID: 0}
   backpackSlotPrefab: {fileID: 0}
